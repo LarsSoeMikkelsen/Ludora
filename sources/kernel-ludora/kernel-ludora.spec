@@ -11,10 +11,10 @@
 
 # Linux Kernel Versions
 %define _basekver 7.3
-%define _stablekver 5
+%define _stablekver 6
 # Releases start at 100 (like Ludora's mesa), so a release build always
 # sorts above test builds numbered from 1
-%define _releasekver 101
+%define _releasekver 100
 %define _rpmver %{version}-%{release}
 %define _kver %{_rpmver}.%{_arch}
 
@@ -71,7 +71,7 @@ Source1:        config
 # https://github.com/firelzrd/bore-scheduler 1e2f57ad74e8 patches/stable/
 Patch0:         0001-linux7.3-rc2-bore-7.0.0.patch
 # USB serials with control characters (ASUS ROG Azoth 0b05:1a85) break
-# systemd/Wayland input; not fixed upstream as of 7.3.5. Supersedes our
+# systemd/Wayland input; not fixed upstream as of 7.3.6. Supersedes our
 # older usbhid-only patch (dropped)
 Patch2:         0001-usb-core-truncate-string-descriptors-at-first-C0-con.patch
 Patch3:         0001-cachyos-default-tunables.patch
@@ -432,6 +432,10 @@ Installs matching core and devel packages for %{name}.
 %files
 
 %changelog
+* Thu Nov 26 2026 Lars Soe Mikkelsen <larssoemikkelsen@gmail.com> - 7.3.6-100.ludora
+- Update to kernel 7.3.6; BORE 7.0.0, POC v3.0.0 and our patches unchanged
+  (apply cleanly)
+
 * Mon Nov 23 2026 Lars Soe Mikkelsen <larssoemikkelsen@gmail.com> - 7.3.5-101.ludora
 - POC selector v3.0.0 (stable upstream) instead of v2.6.3; built first
   as 7.3.5-99 in ludora-dev
