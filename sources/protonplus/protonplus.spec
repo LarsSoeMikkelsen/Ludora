@@ -1,8 +1,8 @@
-%global 	SHA256SUM0 9635706b4649032add033fcedf6db8dcbafe20c63789523c10a4764cb08fd2c7
+%global 	SHA256SUM0 d259e6f5ee04d20bf2adb80a0d1207a9b5dd9b77a1f7bbf8c0042535942f6583
 %define         appid com.vysp3r.ProtonPlus
 
 Name:           protonplus
-Version:        0.6.8
+Version:        0.6.9
 Release:        1%{?dist}
 Summary:        Simple and powerful manager for Wine, Proton, DXVK and VKD3D
 
@@ -20,17 +20,17 @@ BuildRequires:  libappstream-glib
 BuildRequires:  meson >= 1.0.0
 BuildRequires:  ninja-build
 BuildRequires:  vala
-BuildRequires:  pkgconfig(appstream)
 BuildRequires:  pkgconfig(cairo)
 BuildRequires:  pkgconfig(gee-0.8)
 BuildRequires:  pkgconfig(gio-unix-2.0)
-BuildRequires:  pkgconfig(gtk4)
+BuildRequires:  pkgconfig(gtk4) >= 4.14
 BuildRequires:  pkgconfig(json-glib-1.0)
-BuildRequires:  pkgconfig(libadwaita-1) >= 1.6
+BuildRequires:  pkgconfig(libadwaita-1) >= 1.5
 BuildRequires:  pkgconfig(libarchive)
-BuildRequires:  pkgconfig(libnotify)
 BuildRequires:  pkgconfig(libsoup-3.0)
 BuildRequires:  pkgconfig(sdl3) >= 3.2.0
+BuildRequires:  pkgconfig(sqlite3)
+BuildRequires:  pkgconfig(yaml-0.1)
 
 # Need for TLS support
 Requires:       glib-networking
