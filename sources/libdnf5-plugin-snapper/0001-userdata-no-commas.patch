@@ -1,0 +1,67 @@
+diff --git a/src/snapper_plugin.cpp b/src/snapper_plugin.cpp
+--- a/src/snapper_plugin.cpp
++++ b/src/snapper_plugin.cpp
+@@ -28,6 +28,20 @@
+ 
+ namespace {
+ 
++// snapper rejects the whole snapshot (InvalidUserdataException, "invalid
++// userdata") when a userdata key or value contains ',' or '=', so make sure
++// none ever reaches it.
++void scrub_userdata(snapper::SCD & scd) {
++    for (auto & entry : scd.userdata) {
++        std::replace(entry.second.begin(), entry.second.end(), ',', ' ');
++        std::replace(entry.second.begin(), entry.second.end(), '=', ' ');
++    }
++}
++
++}  // namespace
++
++namespace {
++
+ std::exception_ptr last_exception;
+ 
+ 
+@@ -403,7 +417,7 @@
+             std::string imp_packages;
+             for (size_t i = 0; i < filter_decision.important_packages.size(); ++i) {
+                 if (i > 0)
+-                    imp_packages += ",";
++                    imp_packages += " ";
+                 imp_packages += filter_decision.important_packages[i];
+             }
+             scd.userdata["imp"] = imp_packages;
+@@ -416,6 +430,7 @@
+ 
+         logger.debug("SnapperPlugin::pre_transaction() - calling snapper->createPreSnapshot()");
+         snapper::Plugins::Report report;
++        scrub_userdata(scd);
+         auto snapshot_iter = snapper_->createPreSnapshot(scd, report);
+ 
+         unsigned int snapshot_num = snapshot_iter->getNum();
+@@ -508,7 +523,7 @@
+             std::string imp_packages;
+             for (size_t i = 0; i < filter_decision.important_packages.size(); ++i) {
+                 if (i > 0)
+-                    imp_packages += ",";
++                    imp_packages += " ";
+                 imp_packages += filter_decision.important_packages[i];
+             }
+             scd.userdata["imp"] = imp_packages;
+@@ -541,6 +556,7 @@
+         logger.debug(
+             "SnapperPlugin::post_transaction() - calling snapper->createPostSnapshot() with pre-snapshot #{}", pre_num);
+         snapper::Plugins::Report report;
++        scrub_userdata(scd);
+         auto snapshot_iter = snapper_->createPostSnapshot(pre_iter, scd, report);
+ 
+         unsigned int post_num = snapshot_iter->getNum();
+@@ -784,7 +800,7 @@
+         std::string ops_str;
+         for (size_t i = 0; i < ops.size(); ++i) {
+             if (i > 0)
+-                ops_str += ",";
++                ops_str += " ";
+             ops_str += ops[i];
+         }
+         scd.userdata["ops"] = ops_str;
