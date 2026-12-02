@@ -1,5 +1,5 @@
 Name:           fastfetch
-Version:        2.71.0
+Version:        2.72.0
 Release:        1%{?dist}
 Summary:        Fast neofetch-like system information tool
 
