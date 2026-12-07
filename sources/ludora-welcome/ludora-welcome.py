@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 import getpass
+import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -86,6 +88,24 @@ in a broken state or failing without clear output. dnf gives you full control
 and readable feedback.</p>
 """
 
+# Kernel headers for akmods: the Ludora kernel's when it is installed, else
+# Fedora's (the Ludora kernel may have been deselected in the installer;
+# kernel-ludora-devel-matched would pull it back in and make it the default).
+def _ludora_kernel_installed():
+    import subprocess
+    try:
+        return subprocess.run(["rpm", "-q", "--quiet", "kernel-ludora-core"]).returncode == 0
+    except OSError:
+        return True
+
+
+if _ludora_kernel_installed():
+    _HDR = "kernel-ludora-devel-matched"
+    _HDR_FOR = "the Ludora kernel"
+else:
+    _HDR = "kernel-devel-matched"
+    _HDR_FOR = "Fedora's kernel"
+
 NVIDIA_HTML = f"""
 <h2>Installing NVIDIA Drivers</h2>
 
@@ -121,15 +141,15 @@ Follow these steps to install the right driver for your GPU.</p>
 </table>
 
 <h3>Step 3 &mdash; Install</h3>
-<p>The commands below include <code>kernel-ludora-devel-matched</code>, which installs the
-kernel headers matching the Ludora kernel. Without it the NVIDIA module cannot be
+<p>The commands below include <code>{_HDR}</code>, which installs the
+kernel headers matching {_HDR_FOR}. Without it the NVIDIA module cannot be
 built and you will boot to a black screen.</p>
 <p><b>RTX 20xx and newer:</b></p>
-<pre style="{_CODE}">sudo dnf install kernel-ludora-devel-matched akmod-nvidia xorg-x11-drv-nvidia-cuda</pre>
+<pre style="{_CODE}">sudo dnf install {_HDR} akmod-nvidia xorg-x11-drv-nvidia-cuda</pre>
 <p><b>GTX 750 Ti &mdash; GTX 16xx (Maxwell &amp; Pascal):</b></p>
-<pre style="{_CODE}">sudo dnf install kernel-ludora-devel-matched akmod-nvidia-580xx xorg-x11-drv-nvidia-580xx-cuda</pre>
+<pre style="{_CODE}">sudo dnf install {_HDR} akmod-nvidia-580xx xorg-x11-drv-nvidia-580xx-cuda</pre>
 <p><b>GTX 600 / 700 series (Kepler):</b></p>
-<pre style="{_CODE}">sudo dnf install kernel-ludora-devel-matched akmod-nvidia-470xx</pre>
+<pre style="{_CODE}">sudo dnf install {_HDR} akmod-nvidia-470xx</pre>
 
 <h3>Step 4 &mdash; Reboot and wait</h3>
 <p>After rebooting, the kernel module builds in the background.
@@ -138,7 +158,7 @@ Once built, NVIDIA acceleration is active and survives future kernel updates aut
 
 <p><b>Black screen after installing?</b> If you installed the driver without the kernel headers,
 switch to a text console (<b>Ctrl+Alt+F3</b>), log in and run:</p>
-<pre style="{_CODE}">sudo dnf install kernel-ludora-devel-matched
+<pre style="{_CODE}">sudo dnf install {_HDR}
 sudo akmods --force
 sudo reboot</pre>
 
@@ -196,8 +216,16 @@ LEAVE_HTML = f"""
 These steps turn it back into plain Fedora KDE without reinstalling. Your files,
 apps, Steam games, Flatpaks and RPM Fusion stay as they are.</p>
 
-<p><b>Keep this window open</b> (or copy the steps somewhere first):
-Step 2 removes this app.</p>
+<p><b>The easy way:</b> press <b>Leave Ludora&hellip;</b> below (it is also in the
+application menu as <i>Leave Ludora</i>, or run <code>sudo ludora-leave</code>).
+It shows exactly what it will change first, and asks for your password only when
+you press <i>Leave Ludora</i> in its window. It takes a
+snapshot first, works without the Ludora repository, and removes itself at the end.
+Then reboot.</p>
+
+<h2>By hand</h2>
+<p>The same steps, if you prefer to run them yourself.
+<b>Keep this window open</b> (or copy the steps somewhere first): Step 2 removes this app.</p>
 
 <h3>Step 1 &mdash; Start Fedora's kernel</h3>
 <pre style="{_CODE}">sudo sed -i 's/^DEFAULTKERNEL=.*/DEFAULTKERNEL=kernel-core/' /etc/sysconfig/kernel
@@ -247,7 +275,7 @@ class WelcomeWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Welcome to Ludora")
-        self.setWindowIcon(QIcon.fromTheme("ludora-start-here"))
+        self.setWindowIcon(QIcon.fromTheme("ludora-start-here", QIcon.fromTheme("start-here")))
         self.setMinimumSize(800, 680)
         self.resize(820, 720)
 
@@ -256,7 +284,9 @@ class WelcomeWindow(QMainWindow):
         tabs.addTab(self._tab(UPGRADE_HTML), "Upgrading")
         tabs.addTab(self._tab(NVIDIA_HTML), "NVIDIA Drivers")
         tabs.addTab(self._tab(SECUREBOOT_HTML), "Secure Boot")
-        tabs.addTab(self._tab(LEAVE_HTML), "Leaving Ludora")
+        leave_btn = QPushButton("Leave Ludora\u2026")
+        leave_btn.clicked.connect(self._leave)
+        tabs.addTab(self._tab(LEAVE_HTML, leave_btn), "Leaving Ludora")
 
         close_btn = QPushButton("Close")
         close_btn.setFixedWidth(100)
@@ -271,7 +301,7 @@ class WelcomeWindow(QMainWindow):
         layout.addLayout(btn_row)
         self.setCentralWidget(central)
 
-    def _tab(self, html):
+    def _tab(self, html, button=None):
         w = QWidget()
         layout = QVBoxLayout(w)
         layout.setContentsMargins(8, 8, 8, 8)
@@ -279,7 +309,19 @@ class WelcomeWindow(QMainWindow):
         browser.setOpenExternalLinks(True)
         browser.setHtml(html)
         layout.addWidget(browser)
+        if button is not None:
+            row = QHBoxLayout()
+            row.addWidget(button)
+            row.addStretch()
+            layout.addLayout(row)
         return w
+
+    def _leave(self):
+        # ludora-leave opens its own window: it shows the plan first and asks
+        # for the password only when the user presses Leave Ludora
+        if not shutil.which("ludora-leave"):
+            return
+        subprocess.Popen(["/usr/bin/ludora-leave"], start_new_session=True)
 
 
 def main():

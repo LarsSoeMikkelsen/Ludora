@@ -1,40 +1,30 @@
 %global appname MangoHud
-%global forgeurl https://github.com/flightlessmango/MangoHud
-%global commit 01b724d3e43f668babcbd70b550944bea4bdd524
 %global _lto_cflags %{nil}
-%forgemeta
+# Bundled subprojects, versions and file names as pinned in v0.8.4's
+# subprojects/*.wrap. The archives go into subprojects/packagecache, where
+# meson checks each source_hash and applies MangoHud's own packagefiles.
 %global imgui_ver 1.91.6
-%global imgui_rev 2
-%global imgui_wrap_ver 3
-%global vulkan_headers_ver 1.3.283
-%global vulkan_headers_wrap_ver 2
-%global vulkan_headers_rev 1
 %global implot_ver 0.16
-%global implot_wrap_ver 2
-
-%global tarball_version %%(echo %{version} | tr '~' '-')
+%global implot_wrapdb 0.16-1
+%global vulkan_headers_ver 1.4.346
 
 Name:           mangohud
 Version:        0.8.4
-Release:        %autorelease -b2
+Release:        3%{?dist}
 Summary:        Vulkan and OpenGL overlay for monitoring FPS, temperatures, CPU/GPU load
 
 License:        MIT
-URL:            %{forgeurl}
-Source0:        %{forgesource}
+URL:            https://github.com/flightlessmango/MangoHud
+Source0:        %{url}/archive/v%{version}/%{appname}-%{version}.tar.gz
 # imgui
-Source1:        https://github.com/ocornut/imgui/archive/v%{imgui_ver}/imgui-%{imgui_ver}.tar.gz
-Source2:	https://wrapdb.mesonbuild.com/v%{imgui_rev}/imgui_%{imgui_ver}-1/get_patch#/imgui-%{imgui_ver}-%{imgui_wrap_ver}-wrap.zip
-# Vulkan-Headers
-Source3:        https://github.com/KhronosGroup/Vulkan-Headers/archive/v%{vulkan_headers_ver}/Vulkan-Headers-%{vulkan_headers_ver}.tar.gz
-Source4:	https://wrapdb.mesonbuild.com/v%{vulkan_headers_wrap_ver}/vulkan-headers_%{vulkan_headers_ver}-%{vulkan_headers_rev}/get_patch#/vulkan-headers-%{vulkan_headers_ver}-%{vulkan_headers_rev}-patch.zip
-# implot
-Source5:        https://github.com/epezent/implot/archive/v%{implot_ver}/implot-%{implot_ver}.tar.gz
-Source6:        https://wrapdb.mesonbuild.com/v%{implot_wrap_ver}/implot_%{implot_ver}-1/get_patch#/implot-%{implot_ver}-%{implot_wrap_ver}-wrap.zip
+Source1:        https://github.com/ocornut/imgui/archive/refs/tags/v%{imgui_ver}.tar.gz#/imgui-%{imgui_ver}.tar.gz
+# implot (source + wrapdb build files)
+Source2:        https://github.com/epezent/implot/archive/refs/tags/v%{implot_ver}.zip#/implot-%{implot_ver}.zip
+Source3:        https://wrapdb.mesonbuild.com/v2/implot_%{implot_wrapdb}/get_patch#/implot_%{implot_wrapdb}_patch.zip
+# Vulkan-Headers and Vulkan-Utility-Libraries
+Source4:        https://github.com/KhronosGroup/Vulkan-Headers/archive/v%{vulkan_headers_ver}.tar.gz#/vulkan-headers-%{vulkan_headers_ver}.tar.gz
+Source5:        https://github.com/KhronosGroup/Vulkan-Utility-Libraries/archive/v%{vulkan_headers_ver}.tar.gz#/vulkan-utility-libraries-%{vulkan_headers_ver}.tar.gz
 Source20:       README.Fedora.md
-
-# Fix crashing while attempting to stop logging
-Patch:		fix-empty-strings-in-overlay-cpp.patch
 
 BuildRequires:  vulkan-headers
 BuildRequires:  appstream
@@ -74,7 +64,9 @@ Suggests:       %{name}-mangoplot
 Suggests:       goverlay
 
 Provides:       bundled(imgui) = %{imgui_ver}
+Provides:       bundled(implot) = %{implot_ver}
 Provides:       bundled(vulkan-headers) = %{vulkan_headers_ver}
+Provides:       bundled(vulkan-utility-libraries) = %{vulkan_headers_ver}
 
 %global _description %{expand:
 A Vulkan and OpenGL overlay for monitoring FPS, temperatures, CPU/GPU load and
@@ -96,20 +88,9 @@ Local visualization "mangoplot" for %{name}.
 
 
 %prep
-%forgeautosetup -p1
-%setup -qn %{appname}-%{commit} -D -T -a1
-%setup -qn %{appname}-%{commit} -D -T -a2
-%setup -qn %{appname}-%{commit} -D -T -a3
-%setup -qn %{appname}-%{commit} -D -T -a4
-%setup -qn %{appname}-%{commit} -D -T -a5
-%setup -qn %{appname}-%{commit} -D -T -a6
-
-# imgui
-mv imgui-%{imgui_ver} subprojects/
-# Vulkan-Headers
-mv Vulkan-Headers-%{vulkan_headers_ver} subprojects/
-# implot
-mv implot-%{implot_ver} subprojects/
+%autosetup -n %{appname}-%{version} -p1
+mkdir -p subprojects/packagecache
+cp -p %{SOURCE1} %{SOURCE2} %{SOURCE3} %{SOURCE4} %{SOURCE5} subprojects/packagecache/
 
 %build
 %meson \

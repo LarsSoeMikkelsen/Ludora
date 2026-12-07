@@ -1,10 +1,14 @@
 Name:           libdnf5-plugin-snapper
 Version:        1.0.2
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Snapper plugin for DNF5 - automatic filesystem snapshots
 
 License:        LGPL-2.1-or-later
 Source0:        https://github.com/Plenvorik/libdnf5-plugin-snapper/releases/download/v%{version}/libdnf5-plugin-snapper-%{version}.tar.gz
+# snapper refuses userdata containing ',' or '=' ("invalid userdata"), so
+# every transaction with 2+ important packages (any kernel update) or 2+
+# operation types got no snapshot at all. Join with spaces and scrub values
+Patch0:         0001-userdata-no-commas.patch
 
 BuildRequires:  cmake >= 3.18
 BuildRequires:  gcc-c++
@@ -58,6 +62,10 @@ Features:
 %{_libdir}/libdnf5/plugins/snapper.so
 
 %changelog
+* Wed Dec 02 2026 Lars Soe Mikkelsen <larssoemikkelsen@gmail.com> - 1.0.2-2
+- Fix missing snapshots for kernel updates and mixed transactions: userdata
+  lists were joined with ',', which snapper rejects ("invalid userdata")
+
 * Wed Nov 26 2025 Andre Herrlich <plenvorik@gmail.com> - 1.0.2-1
 - Add Fedora 43 support
 - Update CI workflow for Fedora 43

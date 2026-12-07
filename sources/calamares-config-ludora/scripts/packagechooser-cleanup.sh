@@ -11,7 +11,8 @@
 # plasma-login-manager: the login manager since F44 (sddm is no longer installed).
 # vulkan-tools: kinfocenter hard-depends on it; removing it forces kinfocenter out.
 # Mark these before any removal so they are treated as user-installed.
-dnf mark install gstreamer1-plugins-base plasma-login-manager plasma-workspace vulkan-tools || true
+# (dnf5: "mark user"; dnf4's "mark install" does not exist in dnf5.)
+dnf mark user gstreamer1-plugins-base plasma-login-manager plasma-workspace vulkan-tools || true
 
 # If the file doesn't exist the module never ran — keep everything as-is
 if [ ! -f /tmp/ludora-selections ]; then
@@ -22,6 +23,15 @@ SELECTED=$(cat /tmp/ludora-selections)
 
 # Guard against unexpected null output from the Python module
 if [ "$SELECTED" = "null" ]; then
+    exit 0
+fi
+
+# The hidden, always-selected netinstall group "ludora-components-page"
+# proves the Components page delivered its selection. Without it (page
+# failed to load, globalstorage key changed) an empty list would remove every
+# optional group, so keep everything instead.
+if ! echo "$SELECTED" | grep -qxF "ludora-components-page"; then
+    echo "packagechooser-cleanup: no Components page marker, keeping all packages"
     exit 0
 fi
 
@@ -61,6 +71,17 @@ remove_if_missing \
 # enrollment missed, signing failed).
 # protect_running_kernel=false: the live ISO runs Fedora's kernel, but DNF in
 # the chroot may resolve uname -r to either kernel.
+# The Ludora kernel is built for x86-64-v3 (AVX2, BMI2, FMA, ...): on an
+# older CPU it cannot boot, so it is removed even when selected. glibc's
+# dynamic loader reports which x86-64 levels this CPU supports.
+cpu_x86_64_v3() {
+    /usr/lib64/ld-linux-x86-64.so.2 --help 2>/dev/null | grep -q 'x86-64-v3 (supported'
+}
+if selected "kernel-ludora" && ! cpu_x86_64_v3; then
+    echo "packagechooser-cleanup: CPU lacks x86-64-v3 (AVX2), not installing the Ludora kernel"
+    SELECTED=$(echo "$SELECTED" | grep -vxF "kernel-ludora")
+fi
+
 if selected "kernel-ludora"; then
     # Keep kernel-ludora the GRUB default. 20-grub.install takes the default
     # kernel type from DEFAULTKERNEL via grub2-get-kernel-settings (setting
@@ -99,7 +120,7 @@ remove_if_missing \
 # Mark plasma-login-manager and plasma-workspace as explicitly installed first
 # so they are never removed as orphaned dependencies of kde-ludora.
 if ! selected "kde-ludora"; then
-    dnf mark install plasma-login-manager plasma-workspace || true
+    dnf mark user plasma-login-manager plasma-workspace || true
     dnf remove -y --noautoremove \
         fastfetch fastfetch-settings kde-ludora desktop-defaults-ludora || true
 fi
