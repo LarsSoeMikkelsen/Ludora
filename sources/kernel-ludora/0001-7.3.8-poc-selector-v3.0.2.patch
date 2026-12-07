@@ -3087,10 +3087,10 @@ diff --git a/kernel/sched/topology.c b/kernel/sched/topology.c
 index 0248227d98..bef155792a 100644
 --- a/kernel/sched/topology.c
 +++ b/kernel/sched/topology.c
-@@ -3166,6 +3166,9 @@ build_sched_domains(const struct cpumask *cpu_map, struct sched_domain_attr *att
- 
- 		if (sd->flags & SD_SHARE_LLC) {
- 			init_sched_domain_shared(&d, sd, SD_SHARE_LLC);
+@@ -3175,6 +3175,9 @@ build_sched_domains(const struct cpumask *cpu_map, struct sched_domain_attr *att
+ 			 */
+ 			if (!sd->shared)
+ 				init_sched_domain_shared(&d, sd, SD_SHARE_LLC);
 +#ifdef CONFIG_SCHED_POC_SELECTOR
 +			poc_sd_shared_init(sd, cpumask_first(sched_domain_span(sd)));
 +#endif

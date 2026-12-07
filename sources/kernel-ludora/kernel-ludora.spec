@@ -11,7 +11,7 @@
 
 # Linux Kernel Versions
 %define _basekver 7.3
-%define _stablekver 7
+%define _stablekver 8
 # Releases start at 100 (like Ludora's mesa), so a release build always
 # sorts above test builds numbered from 1
 %define _releasekver 100
@@ -71,14 +71,15 @@ Source1:        config
 # https://github.com/firelzrd/bore-scheduler 1e2f57ad74e8 patches/stable/
 Patch0:         0001-linux7.3-rc2-bore-7.0.0.patch
 # USB serials with control characters (ASUS ROG Azoth 0b05:1a85) break
-# systemd/Wayland input; not fixed upstream as of 7.3.7. Supersedes our
+# systemd/Wayland input; not fixed upstream as of 7.3.8. Supersedes our
 # older usbhid-only patch (dropped)
 Patch2:         0001-usb-core-truncate-string-descriptors-at-first-C0-con.patch
 Patch3:         0001-cachyos-default-tunables.patch
 # Piece-Of-Cake idle CPU selector
 # https://github.com/firelzrd/poc-selector 03cfb318daa5 patches/stable/
-# (v3.0.2, stable 2026-12-01)
-Patch4:         0001-7.3-rc1-poc-selector-v3.0.2.patch
+# (v3.0.2, stable 2026-12-01). 7.3 patch with one topology.c hunk rebased
+# for 7.3.8 (stable added "if (!sd->shared)"), placed as in upstream's 7.4 patch
+Patch4:         0001-7.3.8-poc-selector-v3.0.2.patch
 # Fedora's fallback to the platform keyring for module signatures: with
 # INTEGRITY_CA_MACHINE_KEYRING a non-CA MOK (ludora-secureboot's key) lands
 # in .platform, so mainline rejects MOK-signed akmods modules under Secure
@@ -432,6 +433,12 @@ Installs matching core and devel packages for %{name}.
 %files
 
 %changelog
+* Mon Dec 07 2026 Lars Soe Mikkelsen <larssoemikkelsen@gmail.com> - 7.3.8-100.ludora
+- Update to kernel 7.3.8
+- POC v3.0.2: rebase the topology.c hunk onto 7.3.8's sd->shared check
+  (same placement as upstream's 7.4 patch); BORE 7.0.0 and our other
+  patches unchanged (apply cleanly)
+
 * Wed Dec 02 2026 Lars Soe Mikkelsen <larssoemikkelsen@gmail.com> - 7.3.7-100.ludora
 - Update to kernel 7.3.7
 - POC selector v3.0.2 (stable upstream; bug fixes, sync-wake timing via
