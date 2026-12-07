@@ -1,0 +1,17 @@
+[Unit]
+Description=sched_ext scheduler scx_flash (-m all)
+Documentation=https://github.com/sched-ext/scx/tree/main/scheds/rust/scx_flash
+# Only on kernels built with CONFIG_SCHED_CLASS_EXT
+ConditionPathIsDirectory=/sys/kernel/sched_ext
+# Meant for the Fedora (EAC) kernel; kernel-ludora keeps BORE
+ConditionKernelVersion=!*ludora*
+StartLimitIntervalSec=30
+StartLimitBurst=2
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/scx_flash -m all
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
