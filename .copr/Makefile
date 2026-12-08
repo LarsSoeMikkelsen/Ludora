@@ -93,4 +93,19 @@ srpm:
 			--define "_sourcedir $$(dirname $(spec))" \
 			--define "_srcrpmdir $(outdir)" \
 			$(spec); \
+	elif echo "$(spec)" | grep -q "scx-flash"; then \
+		_d=$$(dirname $(spec)) && \
+		_v=$$(rpmspec -q --srpm --qf '%{version}\n' $(spec)) && \
+		dnf -y install cargo xz && \
+		curl -fsSL -o /tmp/scx-$$_v.tar.gz https://github.com/sched-ext/scx/archive/refs/tags/v$$_v.tar.gz && \
+		rm -rf /tmp/scx-vendor && mkdir /tmp/scx-vendor && \
+		tar xzf /tmp/scx-$$_v.tar.gz -C /tmp/scx-vendor && \
+		cd /tmp/scx-vendor/scx-$$_v && \
+		cargo vendor --locked vendor > /dev/null && \
+		tar -cJf /tmp/scx-vendor-$$_v.tar.xz vendor && \
+		cp $$_d/scx-flash.service $$_d/90-scx-flash.preset /tmp/ && \
+		rpmbuild -bs \
+			--define "_sourcedir /tmp" \
+			--define "_srcrpmdir $(outdir)" \
+			$(spec); \
 	fi
