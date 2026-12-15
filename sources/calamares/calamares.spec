@@ -75,7 +75,6 @@ BuildRequires:  cmake(KF6WidgetsAddons)
 BuildRequires:  cmake(Plasma)
 
 # KPMcore
-BuildRequires:  cmake(KPMcore) >= 4.2.0
 BuildRequires:  kpmcore-devel = 26.08.3
 
 # Python 3
