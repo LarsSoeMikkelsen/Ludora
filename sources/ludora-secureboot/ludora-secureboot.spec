@@ -1,6 +1,6 @@
 Name:           ludora-secureboot
 Version:        1.0
-Release:        7%{?dist}
+Release:        8%{?dist}
 Summary:        Per-machine Secure Boot signing for Ludora kernels
 License:        GPL-3.0-or-later
 URL:            https://github.com/LarsSoeMikkelsen/Ludora
@@ -31,7 +31,8 @@ MokManager, and signs every installed and future kernel image with it, so
 Ludora kernels boot with UEFI Secure Boot enabled. The key is also used as
 the akmods signing key, so akmod modules (e.g. NVIDIA) load under Secure
 Boot with the same enrollment. Setup also points the "Ludora" boot entry
-at Fedora's signed shim on installs made before that was the default.
+at Ludora's own copy of Fedora's signed shim (\EFI\ludora) on installs made
+before that was the default.
 
 Boot entries are titled "Ludora 45 (...)", and Fedora's kernel, kept as
 the signed fallback, "Ludora 45 with Fedora kernel (...)".
@@ -56,6 +57,14 @@ for d in /lib/modules/*; do
 done
 # Default = newest Ludora kernel, fallback = Fedora's kernel on existing installs
 %{_prefix}/lib/kernel/install.d/65-ludora-fallback.install add || :
+# Boot entry on Ludora's own \EFI\ludora copy of shim + GRUB, see sync-esp below
+%{_sbindir}/ludora-secureboot sync-esp || :
+
+# The "Ludora" boot entry boots Ludora's own copy of shim + GRUB in \EFI\ludora
+# (not the \EFI\fedora files other Fedora systems share). Move entries that
+# still use \EFI\fedora, and keep the copy current when shim or GRUB update.
+%triggerin -- shim-x64 grub2-efi-x64
+%{_sbindir}/ludora-secureboot sync-esp || :
 
 # akmods installed after setup: give it the Ludora key before it generates
 # its own on first use
@@ -92,6 +101,16 @@ fi
 %{_prefix}/lib/kernel/install.d/65-ludora-fallback.install
 
 %changelog
+* Tue Dec 15 2026 Lars Søe Mikkelsen <larssoemikkelsen@gmail.com> - 1.0-8
+- The "Ludora" boot entry now boots Ludora's own copy of Fedora's signed shim +
+  GRUB in \EFI\ludora (own grub.cfg stub) instead of the shared \EFI\fedora.
+  Another Fedora-family system on the same EFI partition, or a shim/GRUB
+  update, rewrote \EFI\fedora and could lock Ludora out.
+- New 'sync-esp' command, run on package update and when shim-x64 or
+  grub2-efi-x64 update: refreshes the copies, and moves an entry that still
+  boots \EFI\fedora\shimx64.efi. setup does the same migration.
+- status: boot entry 'fedora-shim' means "boots the shared \EFI\fedora".
+
 * Wed Nov 11 2026 Lars Søe Mikkelsen <larssoemikkelsen@gmail.com> - 1.0-7
 - Correct the 1.0-6 notes: Fedora's 20-grub.install does honour
   DEFAULTKERNEL (only Ludora kernel installs move the default). The
