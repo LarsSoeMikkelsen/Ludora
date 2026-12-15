@@ -1,6 +1,8 @@
 %global kf6min 5.240.0
 %global qt6min 6.5.0
 %global sover 13
+# kf6-rpm-macros is not installed when COPR builds the SRPM, so define it here
+%{!?stable_kf6:%global stable_kf6 stable}
 
 Name:           kpmcore
 Version:        26.08.3
@@ -92,7 +94,7 @@ developing applications that use %{name}
 
 
 %changelog
-* Mon Dec 15 2026 Ludora <ludora@localhost> - 26.08.3-100
+* Tue Dec 15 2026 Ludora <ludora@localhost> - 26.08.3-100
 - Ludora pin of Fedora's kpmcore 26.08.3-1. 26.12.0 ignores the language argument of
   FileSystem::nameForType()/typeForName() and returns capitalised names, which makes
   Calamares 3.3.14 fall back to ext4 and write "Btrfs" instead of "btrfs" into its

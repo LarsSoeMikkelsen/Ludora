@@ -329,7 +329,7 @@ EOF
 
 
 %changelog
-* Mon Dec 15 2026 Ludora <ludora@localhost> - 3.3.14-100
+* Tue Dec 15 2026 Ludora <ludora@localhost> - 3.3.14-100
 - Ludora pin of Fedora's calamares 3.3.14-11, rebuilt against kpmcore 26.08.3
   (libkpmcore.so.13), see the kpmcore pin; x86_64 only.
 
