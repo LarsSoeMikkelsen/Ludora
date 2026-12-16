@@ -8,7 +8,7 @@
 # shim. The kernel-install hook (99-ludora-sign.install) then signs every
 # new /boot/vmlinuz-*. Kernel modules are already signed at build time.
 #
-# Usage: ludora-secureboot {setup [--password-stdin]|sign [VERSION]|status|revert [--force]}
+# Usage: ludora-secureboot {setup [--password-stdin]|sign [VERSION]|status|revert [--force]|sync-esp}
 
 set -euo pipefail
 
@@ -19,6 +19,7 @@ DER=$KEYDIR/MOK.der
 AKMODS_DIR=/etc/pki/akmods
 ESP=/boot/efi
 SHIM_DIR=$ESP/EFI/fedora
+LUDORA_DIR=$ESP/EFI/ludora
 BOOT_LABEL=Ludora
 LEGACY_HOOK=/etc/kernel/install.d/99-ludora-sign.install
 
@@ -158,12 +159,16 @@ rebuild_akmods() {
     return 0
 }
 
-# Prints: shim (entry boots Fedora's signed shim) | unsigned | none
+# Prints: shim (entry boots Ludora's own copy of the signed shim, \EFI\ludora)
+#       | fedora-shim (entry boots \EFI\fedora\shimx64.efi, shared with Fedora)
+#       | unsigned | none
 boot_entry_state() {
     local out
     out=$(efibootmgr 2>/dev/null || true)
-    if grep -qiE "^Boot[0-9a-f]{4}\*? ${BOOT_LABEL}[[:space:]].*\\\\EFI\\\\fedora\\\\shimx64\.efi" <<<"$out"; then
+    if grep -qiE "^Boot[0-9a-f]{4}\*? ${BOOT_LABEL}[[:space:]].*\\\\EFI\\\\ludora\\\\shimx64\.efi" <<<"$out"; then
         echo shim
+    elif grep -qiE "^Boot[0-9a-f]{4}\*? ${BOOT_LABEL}[[:space:]].*\\\\EFI\\\\fedora\\\\shimx64\.efi" <<<"$out"; then
+        echo fedora-shim
     elif grep -qiE "^Boot[0-9a-f]{4}\*? ${BOOT_LABEL}[[:space:]]" <<<"$out"; then
         echo unsigned
     else
@@ -171,26 +176,64 @@ boot_entry_state() {
     fi
 }
 
+# Ludora's own copy of Fedora's signed shim + GRUB in \EFI\ludora, with the
+# grub.cfg stub for this machine's /boot/grub2. Another Fedora-family system on
+# the same EFI partition rewrites \EFI\fedora\ (stub, shim, GRUB); a directory
+# of its own keeps Ludora bootable. Safe to rerun: also refreshes the copies
+# after shim-x64 / grub2-efi-x64 updates. Returns 1 and changes nothing when an
+# input is missing.
+write_ludora_esp() {
+    local f uuid prefix
+    for f in shimx64.efi grubx64.efi mmx64.efi; do
+        [[ -f $SHIM_DIR/$f ]] || { warn "$SHIM_DIR/$f missing (shim-x64 / grub2-efi-x64)"; return 1; }
+    done
+    uuid=$(grub2-probe --target=fs_uuid /boot/grub2) && [[ -n $uuid ]] \
+        || { warn "grub2-probe found no filesystem UUID for /boot/grub2"; return 1; }
+    prefix=$(grub2-mkrelpath /boot/grub2) && [[ -n $prefix ]] \
+        || { warn "grub2-mkrelpath failed for /boot/grub2"; return 1; }
+    mkdir -p "$LUDORA_DIR" || { warn "cannot create $LUDORA_DIR"; return 1; }
+    for f in shimx64.efi grubx64.efi mmx64.efi; do
+        cp -f "$SHIM_DIR/$f" "$LUDORA_DIR/$f.new" && mv -f "$LUDORA_DIR/$f.new" "$LUDORA_DIR/$f" \
+            || { rm -f "$LUDORA_DIR/$f.new"; warn "cannot write $LUDORA_DIR/$f"; return 1; }
+    done
+    printf '%s\n' \
+        "search --no-floppy --fs-uuid --set=dev $uuid" \
+        "set prefix=(\$dev)$prefix" \
+        'export $prefix' \
+        'configfile $prefix/grub.cfg' > "$LUDORA_DIR/grub.cfg.new" \
+        && mv -f "$LUDORA_DIR/grub.cfg.new" "$LUDORA_DIR/grub.cfg" \
+        || { rm -f "$LUDORA_DIR/grub.cfg.new"; warn "cannot write $LUDORA_DIR/grub.cfg"; return 1; }
+}
+
+# Package scriptlets (this package updated, shim-x64 / grub2-efi-x64 updated):
+# refresh Ludora's copies when the entry already boots them, and move an entry
+# that still boots the shared \EFI\fedora\shimx64.efi over to them. Entries
+# that are unsigned or missing are left to 'setup'.
+cmd_sync_esp() {
+    need_root
+    [[ -d /sys/firmware/efi ]] || return 0
+    case $(boot_entry_state) in
+        shim)        write_ludora_esp && echo "Refreshed $LUDORA_DIR from $SHIM_DIR." ;;
+        fedora-shim) fix_boot_entry || warn "could not move the boot entry to $LUDORA_DIR" ;;
+    esac
+    return 0
+}
+
 # Installs from before calamares-config-ludora 1.8-22 boot an unsigned GRUB
-# from \EFI\Ludora via grub2-install, bypassing shim. Point the "Ludora"
-# entry at Fedora's signed shim instead (same as Calamares now does).
+# from \EFI\Ludora via grub2-install, bypassing shim; installs up to 1.8-37
+# boot Fedora's shared \EFI\fedora\shimx64.efi. Point the "Ludora" entry at
+# Ludora's own signed copy in \EFI\ludora instead (same as Calamares now does).
 #
 # Called as 'fix_boot_entry || warn', where bash ignores set -e inside the
 # function, so every step checks its own result. Nothing is written until
 # all inputs are known: a stub with an empty UUID would leave GRUB unable to
 # find its config.
 fix_boot_entry() {
-    [[ $(boot_entry_state) == shim ]] && { echo "Boot entry '$BOOT_LABEL' already uses shim."; return 0; }
-    local f
-    for f in shimx64.efi grubx64.efi mmx64.efi; do
-        [[ -f $SHIM_DIR/$f ]] || { warn "$SHIM_DIR/$f missing (shim-x64 / grub2-efi-x64), boot entry left as is"; return 1; }
-    done
-
-    local uuid prefix
-    uuid=$(grub2-probe --target=fs_uuid /boot/grub2) && [[ -n $uuid ]] \
-        || { warn "grub2-probe found no filesystem UUID for /boot/grub2, boot entry left as is"; return 1; }
-    prefix=$(grub2-mkrelpath /boot/grub2) && [[ -n $prefix ]] \
-        || { warn "grub2-mkrelpath failed for /boot/grub2, boot entry left as is"; return 1; }
+    if [[ $(boot_entry_state) == shim ]]; then
+        write_ludora_esp || warn "could not refresh $LUDORA_DIR"
+        echo "Boot entry '$BOOT_LABEL' already uses Ludora's own shim."
+        return 0
+    fi
 
     local src part partnum disk num nums
     src=$(findmnt -no SOURCE "$ESP") && [[ -n $src ]] \
@@ -204,24 +247,18 @@ fix_boot_entry() {
     nums=$(efibootmgr) || { warn "efibootmgr cannot read boot entries, boot entry left as is"; return 1; }
     nums=$(sed -nE "s/^Boot([0-9A-Fa-f]{4})\*? ${BOOT_LABEL}([[:space:]]|$).*/\1/p" <<<"$nums")
 
-    cat > "$SHIM_DIR/grub.cfg.new" <<EOF && mv -f "$SHIM_DIR/grub.cfg.new" "$SHIM_DIR/grub.cfg" \
-        || { rm -f "$SHIM_DIR/grub.cfg.new"; warn "cannot write $SHIM_DIR/grub.cfg, boot entry left as is"; return 1; }
-search --no-floppy --fs-uuid --set=dev $uuid
-set prefix=(\$dev)$prefix
-export \$prefix
-configfile \$prefix/grub.cfg
-EOF
+    write_ludora_esp || { warn "boot entry left as is"; return 1; }
 
     # Create the new entry before deleting the old ones, so a failure in
     # between never leaves the machine without a "Ludora" entry. $nums was
     # read above, so only the old entries are deleted.
-    efibootmgr -q -c -d "$disk" -p "$partnum" -L "$BOOT_LABEL" -l '\EFI\fedora\shimx64.efi' \
+    efibootmgr -q -c -d "$disk" -p "$partnum" -L "$BOOT_LABEL" -l '\EFI\ludora\shimx64.efi' \
         || { warn "could not create the '$BOOT_LABEL' boot entry, old entry left as is"; return 1; }
     [[ $(boot_entry_state) == shim ]] || { warn "boot entry '$BOOT_LABEL' not found after creating it"; return 1; }
     for num in $nums; do
         efibootmgr -q -b "$num" -B || warn "could not delete the old boot entry Boot$num; remove it with 'efibootmgr -b $num -B'"
     done
-    echo "Boot entry '$BOOT_LABEL' now boots \\EFI\\fedora\\shimx64.efi (Secure Boot capable)."
+    echo "Boot entry '$BOOT_LABEL' now boots \\EFI\\ludora\\shimx64.efi (Secure Boot capable)."
 }
 
 # Enroll with shim's MokManager on next boot. With --password-stdin the
@@ -354,5 +391,6 @@ case ${1:-} in
     status)     cmd_status ;;
     revert)     shift; cmd_revert "${1:-}" ;;
     akmods-key) cmd_akmods_key ;;
-    *) echo "Usage: $0 {setup [--password-stdin]|sign [VERSION]|status|revert [--force]}" >&2; exit 2 ;;
+    sync-esp)   cmd_sync_esp ;;
+    *) echo "Usage: $0 {setup [--password-stdin]|sign [VERSION]|status|revert [--force]|sync-esp}" >&2; exit 2 ;;
 esac

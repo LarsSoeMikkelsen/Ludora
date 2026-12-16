@@ -1,6 +1,6 @@
 Name:           calamares-config-ludora
 Version:        1.8
-Release:        37%{?dist}
+Release:        38%{?dist}
 Summary:        Calamares installer configuration for Ludora Gaming Edition
 License:        GPLv3+
 URL:            https://ludora.org
@@ -106,6 +106,15 @@ install -Dm644 branding/welcome.png      %{buildroot}%{_sysconfdir}/calamares/br
 %{_sysconfdir}/calamares/branding/ludora/welcome.png
 
 %changelog
+* Tue Dec 15 2026 Lars Søe Mikkelsen <larssoemikkelsen@gmail.com> - 1.8-38
+- ludora-grub-install (UEFI): copy Fedora's signed shim + GRUB to Ludora's own
+  \EFI\ludora, write the grub.cfg stub there and boot the "Ludora" entry from
+  \EFI\ludora\shimx64.efi. Another Fedora-family system on the same EFI
+  partition (or a Fedora shim/GRUB update) rewrites \EFI\fedora and could lock
+  Ludora out. \EFI\fedora\grub.cfg is only rewritten when it is missing or
+  points at a filesystem that does not exist, so another Fedora's stub is kept.
+  ludora-secureboot 1.0-8 keeps the copy current.
+
 * Fri Nov 13 2026 Lars Søe Mikkelsen <larssoemikkelsen@gmail.com> - 1.8-37
 - users: empty passwords allowed again (1.8-35 refused them); no password
   requirements at all, as promised to users

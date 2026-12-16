@@ -5,9 +5,14 @@
 # EFI:  do NOT run grub2-install. It writes an unsigned GRUB core image to
 #       \EFI\<id>\ and points the boot entry at it, which bypasses shim, so
 #       the system cannot boot with Secure Boot on. Instead use Fedora's signed
-#       shim + GRUB, which the shim-x64 and grub2-efi-x64 RPMs already put in
-#       \EFI\fedora\, write the grub.cfg stub that sends that GRUB to
-#       /boot/grub2/grub.cfg, and point the boot entry at shimx64.efi.
+#       shim + GRUB, which the shim-x64 and grub2-efi-x64 RPMs put in
+#       \EFI\fedora\. Copy them to Ludora's own \EFI\ludora\, write the
+#       grub.cfg stub there that sends GRUB to /boot/grub2/grub.cfg, and point
+#       the boot entry at \EFI\ludora\shimx64.efi.
+#       A directory of its own keeps Ludora bootable when another Fedora-family
+#       system on the same EFI partition rewrites \EFI\fedora\ (its grub.cfg
+#       stub, or its shim and GRUB). ludora-secureboot refreshes the copies
+#       when shim-x64 or grub2-efi-x64 is updated.
 #       Calamares runs grub2-mkconfig for /boot/grub2/grub.cfg afterwards.
 set -euo pipefail
 
@@ -27,21 +32,41 @@ die() { echo "ludora-grub-install: $*" >&2; exit 1; }
 command -v efibootmgr >/dev/null || die "efibootmgr not installed"
 
 dir=$esp/EFI/fedora
+ldir=$esp/EFI/ludora
 for f in shimx64.efi grubx64.efi mmx64.efi; do
     [[ -f $dir/$f ]] || die "$dir/$f missing (shim-x64 / grub2-efi-x64 not installed?)"
 done
 
-# grub.cfg stub (same form Fedora uses). The image ships one from the live
-# build, so it points at the wrong filesystem until rewritten here.
 mkdir -p /boot/grub2
 uuid=$(grub2-probe --target=fs_uuid /boot/grub2)
 prefix=$(grub2-mkrelpath /boot/grub2)
-cat > "$dir/grub.cfg" <<EOF
-search --no-floppy --fs-uuid --set=dev $uuid
-set prefix=(\$dev)$prefix
-export \$prefix
-configfile \$prefix/grub.cfg
-EOF
+[[ -n $uuid && -n $prefix ]] || die "no filesystem UUID / path for /boot/grub2"
+
+# grub.cfg stub (same form Fedora uses)
+stub() {
+    printf '%s\n' \
+        "search --no-floppy --fs-uuid --set=dev $uuid" \
+        "set prefix=(\$dev)$prefix" \
+        'export $prefix' \
+        'configfile $prefix/grub.cfg'
+}
+
+# Ludora's own copy of the signed shim + GRUB, with its stub
+mkdir -p "$ldir"
+for f in shimx64.efi grubx64.efi mmx64.efi; do
+    cp -f "$dir/$f" "$ldir/$f.new"
+    mv -f "$ldir/$f.new" "$ldir/$f"
+done
+stub > "$ldir/grub.cfg"
+
+# \EFI\fedora\grub.cfg is only rewritten when it is missing or points at a
+# filesystem that does not exist (the stub baked into the live image), so the
+# working stub of another Fedora on this EFI partition is left alone. Leaving
+# Ludora later boots \EFI\fedora\shimx64.efi and needs a valid one.
+old=$(sed -nE 's/^search .*--fs-uuid --set=dev ([^ ]+).*/\1/p' "$dir/grub.cfg" 2>/dev/null | head -1 || true)
+if [[ -z $old || $old == "$uuid" ]] || ! blkid -U "$old" >/dev/null 2>&1; then
+    stub > "$dir/grub.cfg"
+fi
 
 # Disk and partition number of the ESP, from sysfs (no udev in the chroot)
 src=$(readlink -f "$(findmnt -no SOURCE "$esp")")
@@ -57,5 +82,5 @@ while read -r num; do
 done
 
 # New entries go first in BootOrder
-efibootmgr -q -c -d "$disk" -p "$partnum" -L "$label" -l '\EFI\fedora\shimx64.efi'
-echo "ludora-grub-install: boot entry '$label' -> $disk part $partnum \\EFI\\fedora\\shimx64.efi"
+efibootmgr -q -c -d "$disk" -p "$partnum" -L "$label" -l '\EFI\ludora\shimx64.efi'
+echo "ludora-grub-install: boot entry '$label' -> $disk part $partnum \\EFI\\ludora\\shimx64.efi"
