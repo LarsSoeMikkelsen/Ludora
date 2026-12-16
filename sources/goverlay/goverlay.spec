@@ -1,5 +1,5 @@
 Name:           goverlay
-Version:        2.1
+Version:        2.1.1
 Release:        %autorelease
 Epoch:          2
 Summary:        Project that aims to create a Graphical UI to help manage Linux overlays
