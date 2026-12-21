@@ -10,8 +10,15 @@
 %undefine _include_frame_pointers
 
 # Linux Kernel Versions
-%define _basekver 7.3
-%define _stablekver 9
+%define _basekver 7.4
+%define _stablekver 0
+# kernel.org names the first release of a series linux-7.4.tar.xz (no .0),
+# while uname -r and the rpm Version are 7.4.0
+%if %{_stablekver} == 0
+%define _srcver %{_basekver}
+%else
+%define _srcver %{version}
+%endif
 # Releases start at 100 (like Ludora's mesa), so a release build always
 # sorts above test builds numbered from 1
 %define _releasekver 100
@@ -63,23 +70,23 @@ BuildRequires:  python3-devel
 BuildRequires:  python3-pyyaml
 BuildRequires:  python-srpm-macros
 
-Source0:        https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-%{version}.tar.xz
+Source0:        https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-%{_srcver}.tar.xz
 Source1:        config
 
 # BORE and POC come straight from their author (firelzrd / Masahito Suzuki),
 # not from CachyOS. Pinned commits; re-fetch for each kernel series:
-# https://github.com/firelzrd/bore-scheduler 1e2f57ad74e8 patches/stable/
-Patch0:         0001-linux7.3-rc2-bore-7.0.0.patch
+# https://github.com/firelzrd/bore-scheduler 19cfa07068e3 patches/stable/
+# (BORE 7.0.4 stable, 2026-12-20)
+Patch0:         0001-linux7.4-rc7-bore-7.0.4.patch
 # USB serials with control characters (ASUS ROG Azoth 0b05:1a85) break
-# systemd/Wayland input; not fixed upstream as of 7.3.9. Supersedes our
+# systemd/Wayland input; not fixed upstream as of 7.4. Supersedes our
 # older usbhid-only patch (dropped)
 Patch2:         0001-usb-core-truncate-string-descriptors-at-first-C0-con.patch
 Patch3:         0001-cachyos-default-tunables.patch
 # Piece-Of-Cake idle CPU selector
 # https://github.com/firelzrd/poc-selector 03cfb318daa5 patches/stable/
-# (v3.0.2, stable 2026-12-01). 7.3 patch with one topology.c hunk rebased
-# for 7.3.8 (stable added "if (!sd->shared)"), placed as in upstream's 7.4 patch
-Patch4:         0001-7.3.8-poc-selector-v3.0.2.patch
+# (v3.0.2, stable 2026-12-01), upstream's own 7.4 patch unchanged
+Patch4:         0001-7.4-rc5-poc-selector-v3.0.2.patch
 # Fedora's fallback to the platform keyring for module signatures: with
 # INTEGRITY_CA_MACHINE_KEYRING a non-CA MOK (ludora-secureboot's key) lands
 # in .platform, so mainline rejects MOK-signed akmods modules under Secure
@@ -90,7 +97,7 @@ Patch5:         0001-module-verify-signatures-against-platform-keyring.patch
 The meta package for %{name}.
 
 %prep
-%setup -q -n linux-%{version}
+%setup -q -n linux-%{_srcver}
 %autopatch -p1 -v -M 9
 
     cp %{SOURCE1} .config

@@ -12,7 +12,7 @@
 %undefine __brp_mangle_shebangs
 
 Name:           %{project}d
-Version:        5.2.0
+Version:        5.2.1
 Release:        %{?autorelease}%{!?autorelease:0%{?dist}}
 Summary:        Powerful cooling control and monitoring
 Obsoletes:      coolercontrol-liqctld <= 2.2.2

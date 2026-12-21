@@ -1,7 +1,7 @@
-From efdcbb5792b663fb327163f02c3819ededfb2f07 Mon Sep 17 00:00:00 2001
+From 7f01124ab997222b8b48e159ec5905ac0a59861f Mon Sep 17 00:00:00 2001
 From: Masahito S <firelzrd@gmail.com>
-Date: Tue, 1 Dec 2026 18:48:24 +0900
-Subject: [PATCH] 7.3-rc1-poc-selector-v3.0.2
+Date: Tue, 1 Dec 2026 18:48:25 +0900
+Subject: [PATCH] 7.4-rc5-poc-selector-v3.0.2
 
 ---
  include/linux/sched.h          |   23 +
@@ -9,23 +9,23 @@ Subject: [PATCH] 7.3-rc1-poc-selector-v3.0.2
  init/Kconfig                   |   13 +
  kernel/sched/core.c            |    7 +
  kernel/sched/ext/ext.c         |    7 +
- kernel/sched/fair.c            |  181 ++-
+ kernel/sched/fair.c            |  193 ++-
  kernel/sched/idle.c            |   10 +
  kernel/sched/poc_selector.c    | 2247 ++++++++++++++++++++++++++++++++
  kernel/sched/poc_selector.h    |  160 +++
  kernel/sched/poc_sync.h        |  140 ++
  kernel/sched/sched.h           |    7 +
  kernel/sched/topology.c        |    3 +
- 12 files changed, 2792 insertions(+), 37 deletions(-)
+ 12 files changed, 2799 insertions(+), 42 deletions(-)
  create mode 100644 kernel/sched/poc_selector.c
  create mode 100644 kernel/sched/poc_selector.h
  create mode 100644 kernel/sched/poc_sync.h
 
 diff --git a/include/linux/sched.h b/include/linux/sched.h
-index 8b3d47a325..e2e1a48f7b 100644
+index e4f6323d78..53c47d6722 100644
 --- a/include/linux/sched.h
 +++ b/include/linux/sched.h
-@@ -814,6 +814,26 @@ struct wake_q_node {
+@@ -815,6 +815,26 @@ struct wake_q_node {
  	struct wake_q_node *next;
  };
  
@@ -52,7 +52,7 @@ index 8b3d47a325..e2e1a48f7b 100644
  struct kmap_ctrl {
  #ifdef CONFIG_KMAP_LOCAL
  	int				idx;
-@@ -887,6 +907,9 @@ struct task_struct {
+@@ -890,6 +910,9 @@ struct task_struct {
  	unsigned int			rt_priority;
  
  	struct sched_entity		se;
@@ -63,7 +63,7 @@ index 8b3d47a325..e2e1a48f7b 100644
  	struct sched_dl_entity		dl;
  	struct sched_dl_entity		*dl_server;
 diff --git a/include/linux/sched/topology.h b/include/linux/sched/topology.h
-index b5d9d7c2b8..2126b56e15 100644
+index f96812d71c..c133438e58 100644
 --- a/include/linux/sched/topology.h
 +++ b/include/linux/sched/topology.h
 @@ -86,6 +86,37 @@ struct sched_domain_shared {
@@ -105,10 +105,10 @@ index b5d9d7c2b8..2126b56e15 100644
  
  struct sched_domain {
 diff --git a/init/Kconfig b/init/Kconfig
-index 8583d9f06c..145429cc7a 100644
+index c8a7cfa60a..a1c4a449aa 100644
 --- a/init/Kconfig
 +++ b/init/Kconfig
-@@ -1501,6 +1501,19 @@ config SCHED_AUTOGROUP
+@@ -1309,6 +1309,19 @@ config SCHED_AUTOGROUP
  	  desktop applications.  Task group autogeneration is currently based
  	  upon task session.
  
@@ -129,10 +129,10 @@ index 8583d9f06c..145429cc7a 100644
  	bool "Kernel->user space relay support (formerly relayfs)"
  	select IRQ_WORK
 diff --git a/kernel/sched/core.c b/kernel/sched/core.c
-index f782751920..83404503c6 100644
+index 8f5e15af3c..320d562a4c 100644
 --- a/kernel/sched/core.c
 +++ b/kernel/sched/core.c
-@@ -4583,6 +4583,10 @@ static void __sched_fork(u64 clone_flags, struct task_struct *p)
+@@ -4675,6 +4675,10 @@ static void __sched_fork(u64 clone_flags, struct task_struct *p)
  	p->se.vlag			= 0;
  	p->se.rel_deadline		= 0;
  	INIT_LIST_HEAD(&p->se.group_node);
@@ -143,7 +143,7 @@ index f782751920..83404503c6 100644
  
  	/* A delayed task cannot be in clone(). */
  	WARN_ON_ONCE(p->se.sched_delayed);
-@@ -7235,6 +7239,9 @@ static void __sched notrace __schedule(int sched_mode)
+@@ -7402,6 +7406,9 @@ static void __sched notrace __schedule(int sched_mode)
  		 * changes to task_struct made by pick_next_task().
  		 */
  		RCU_INIT_POINTER(rq->curr, next);
@@ -154,10 +154,10 @@ index f782751920..83404503c6 100644
  		/*
  		 * The membarrier system call requires each architecture
 diff --git a/kernel/sched/ext/ext.c b/kernel/sched/ext/ext.c
-index 10af28a9f2..ef4ff8805f 100644
+index efa1d01d03..afd124d8e8 100644
 --- a/kernel/sched/ext/ext.c
 +++ b/kernel/sched/ext/ext.c
-@@ -6538,6 +6538,9 @@ static void scx_root_disable(struct scx_sched *sch)
+@@ -7722,6 +7722,9 @@ static void scx_root_disable(struct scx_sched *sch)
  	mutex_unlock(&scx_enable_mutex);
  
  	WARN_ON_ONCE(scx_set_enable_state(SCX_DISABLED) != SCX_DISABLING);
@@ -167,7 +167,7 @@ index 10af28a9f2..ef4ff8805f 100644
  done:
  	scx_bypass(sch, false);
  }
-@@ -7840,6 +7843,10 @@ static void scx_root_enable_workfn(struct kthread_work *work)
+@@ -9060,6 +9063,10 @@ static void scx_root_enable_workfn(struct kthread_work *work)
  		}
  	}
  
@@ -179,10 +179,10 @@ index 10af28a9f2..ef4ff8805f 100644
  		sch->ops.name, scx_switched_all() ? "" : " (partial)");
  	kobject_uevent(&sch->kobj, KOBJ_ADD);
 diff --git a/kernel/sched/fair.c b/kernel/sched/fair.c
-index 8dff37059f..f0bddcd5e5 100644
+index 8a55571b97..c05ed413e6 100644
 --- a/kernel/sched/fair.c
 +++ b/kernel/sched/fair.c
-@@ -1303,7 +1303,7 @@ static bool update_deadline(struct cfs_rq *cfs_rq, struct sched_entity *se)
+@@ -1258,7 +1258,7 @@ static bool update_deadline(struct cfs_rq *cfs_rq, struct sched_entity *se)
  
  #include "pelt.h"
  
@@ -191,7 +191,7 @@ index 8dff37059f..f0bddcd5e5 100644
  static unsigned long task_h_load(struct task_struct *p);
  static unsigned long capacity_of(int cpu);
  
-@@ -8177,6 +8177,10 @@ static bool __dequeue_task(struct rq *rq, struct task_struct *p, int flags)
+@@ -8358,6 +8358,10 @@ static bool __dequeue_task(struct rq *rq, struct task_struct *p, int flags)
  	return true;
  }
  
@@ -202,7 +202,7 @@ index 8dff37059f..f0bddcd5e5 100644
  /*
   * The dequeue_task method is called before nr_running is
   * decreased. We remove the task from the rbtree and
-@@ -8189,6 +8193,10 @@ static bool dequeue_task_fair(struct rq *rq, struct task_struct *p, int flags)
+@@ -8370,6 +8374,10 @@ static bool dequeue_task_fair(struct rq *rq, struct task_struct *p, int flags)
  		return true;
  	}
  
@@ -213,7 +213,7 @@ index 8dff37059f..f0bddcd5e5 100644
  	if (!p->se.sched_delayed)
  		util_est_dequeue(&rq->cfs, p);
  
-@@ -8616,6 +8624,33 @@ void __update_idle_core(struct rq *rq)
+@@ -8818,6 +8826,33 @@ void __update_idle_core(struct rq *rq)
  	rcu_read_unlock();
  }
  
@@ -247,7 +247,7 @@ index 8dff37059f..f0bddcd5e5 100644
  /*
   * Scan the entire LLC domain for idle cores; this dynamically switches off if
   * there are no idle cores left in the system; tracked through
-@@ -8943,16 +8978,55 @@ static inline bool asym_fits_cpu(unsigned long util,
+@@ -9145,16 +9180,57 @@ static inline bool asym_fits_cpu(unsigned long util,
  	return true;
  }
  
@@ -293,9 +293,11 @@ index 8dff37059f..f0bddcd5e5 100644
 +			if (static_branch_likely(&poc_selector_active)) {
 +				poc_count(cpu == prev ? POC_LV1P : POC_LV1R);
 +				poc_commit_cpu(cpu);
++				return cpu;
 +			}
 +#endif
-+			return cpu;
++			target = cpu;
++			goto select_smt_priority;
 +		}
 +	} else {
 +		recent_used_cpu = -1;
@@ -304,19 +306,13 @@ index 8dff37059f..f0bddcd5e5 100644
  	/*
  	 * On asymmetric system, update task utilization because we will check
  	 * that the task fits with CPU's capacity.
-@@ -8969,23 +9043,15 @@ static int select_idle_sibling(struct task_struct *p, int prev, int target)
+@@ -9171,25 +9247,15 @@ static int select_idle_sibling(struct task_struct *p, int prev, int target)
  	 */
  	lockdep_assert_irqs_disabled();
  
 -	if (choose_idle_cpu(target, p) &&
 -	    asym_fits_cpu(task_util, util_min, util_max, target))
-+#ifdef CONFIG_SCHED_POC_SELECTOR
-+	if (static_branch_likely(&poc_selector_active) &&
-+	    is_idle_core(target) &&
-+	    asym_fits_cpu(task_util, util_min, util_max, target)) {
-+		poc_count(POC_LV1T);
-+		poc_commit_cpu(target);
- 		return target;
+-		goto select_smt_priority;
 -
 -	/*
 -	 * If the previous CPU is cache affine and idle, don't be stupid:
@@ -326,17 +322,26 @@ index 8dff37059f..f0bddcd5e5 100644
 -	    asym_fits_cpu(task_util, util_min, util_max, prev)) {
 -
 -		if (!static_branch_unlikely(&sched_cluster_active) ||
--		    cpus_share_resources(prev, target))
--			return prev;
+-		    cpus_share_resources(prev, target)) {
+-			target = prev;
+-			goto select_smt_priority;
+-		}
 -
 -		prev_aff = prev;
++#ifdef CONFIG_SCHED_POC_SELECTOR
++	if (static_branch_likely(&poc_selector_active) &&
++	    is_idle_core(target) &&
++	    asym_fits_cpu(task_util, util_min, util_max, target)) {
++		poc_count(POC_LV1T);
++		poc_commit_cpu(target);
++		return target;
  	}
 +#endif
  
  	/*
  	 * Allow a per-cpu kthread to stack with the wakee if the
-@@ -9003,24 +9069,6 @@ static int select_idle_sibling(struct task_struct *p, int prev, int target)
- 		return prev;
+@@ -9208,26 +9274,6 @@ static int select_idle_sibling(struct task_struct *p, int prev, int target)
+ 		goto select_smt_priority;
  	}
  
 -	/* Check a recently used CPU as a potential idle candidate: */
@@ -350,8 +355,10 @@ index 8dff37059f..f0bddcd5e5 100644
 -	    asym_fits_cpu(task_util, util_min, util_max, recent_used_cpu)) {
 -
 -		if (!static_branch_unlikely(&sched_cluster_active) ||
--		    cpus_share_resources(recent_used_cpu, target))
--			return recent_used_cpu;
+-		    cpus_share_resources(recent_used_cpu, target)) {
+-			target = recent_used_cpu;
+-			goto select_smt_priority;
+-		}
 -
 -	} else {
 -		recent_used_cpu = -1;
@@ -360,7 +367,7 @@ index 8dff37059f..f0bddcd5e5 100644
  	/*
  	 * For asymmetric CPU capacity systems, our domain of interest is
  	 * sd_asym_cpucapacity rather than sd_llc.
-@@ -9045,6 +9093,46 @@ static int select_idle_sibling(struct task_struct *p, int prev, int target)
+@@ -9256,6 +9302,50 @@ static int select_idle_sibling(struct task_struct *p, int prev, int target)
  	if (!sd)
  		return target;
  
@@ -378,8 +385,10 @@ index 8dff37059f..f0bddcd5e5 100644
 +
 +	if ((unsigned int)recent_used_cpu < nr_cpumask_bits) {
 +		if (choose_idle_cpu(recent_used_cpu, p)) {
-+			if (is_idle_core(recent_used_cpu))
-+				return recent_used_cpu;
++			if (is_idle_core(recent_used_cpu)) {
++				target = recent_used_cpu;
++				goto select_smt_priority;
++			}
 +			/* idle CPU but not idle core → preserve for give_up */
 +		} else {
 +			recent_used_cpu = -1;  /* not idle → discard */
@@ -388,7 +397,7 @@ index 8dff37059f..f0bddcd5e5 100644
 +
 +	if (sync && is_idle_core(target) &&
 +	    asym_fits_cpu(task_util, util_min, util_max, target))
-+		return target;
++		goto select_smt_priority;
 +
 +	/*
 +	 * If the previous CPU is cache affine and idle, don't be stupid:
@@ -398,8 +407,10 @@ index 8dff37059f..f0bddcd5e5 100644
 +	    asym_fits_cpu(task_util, util_min, util_max, prev)) {
 +
 +		if (!static_branch_unlikely(&sched_cluster_active) ||
-+		    cpus_share_resources(prev, target))
-+			return prev;
++		    cpus_share_resources(prev, target)) {
++			target = prev;
++			goto select_smt_priority;
++		}
 +
 +		prev_aff = prev;
 +	}
@@ -407,9 +418,9 @@ index 8dff37059f..f0bddcd5e5 100644
  	if (sched_smt_active()) {
  		has_idle_core = test_idle_cores(target);
  
-@@ -9059,6 +9147,9 @@ static int select_idle_sibling(struct task_struct *p, int prev, int target)
- 	if ((unsigned)i < nr_cpumask_bits)
- 		return i;
+@@ -9274,6 +9364,9 @@ static int select_idle_sibling(struct task_struct *p, int prev, int target)
+ 		goto select_smt_priority;
+ 	}
  
 +#ifdef CONFIG_SCHED_POC_SELECTOR
 +give_up:
@@ -417,18 +428,18 @@ index 8dff37059f..f0bddcd5e5 100644
  	/*
  	 * For cluster machines which have lower sharing cache like L2 or
  	 * LLC Tag, we tend to find an idle CPU in the target's cluster
-@@ -9070,6 +9161,9 @@ static int select_idle_sibling(struct task_struct *p, int prev, int target)
- 	if ((unsigned int)recent_used_cpu < nr_cpumask_bits)
- 		return recent_used_cpu;
+@@ -9289,6 +9382,9 @@ static int select_idle_sibling(struct task_struct *p, int prev, int target)
+ 		goto select_smt_priority;
+ 	}
  
 +#ifdef CONFIG_SCHED_POC_SELECTOR
 +	target = poc_last_resort(prev, target);
 +#endif
  	return target;
- }
  
-@@ -9751,8 +9845,13 @@ select_task_rq_fair(struct task_struct *p, int prev_cpu, int wake_flags)
- 		return sched_balance_find_dst_cpu(sd, p, cpu, prev_cpu, sd_flag);
+ select_smt_priority:
+@@ -9975,8 +10071,13 @@ select_task_rq_fair(struct task_struct *p, int prev_cpu, int wake_flags)
+ 	}
  
  	/* Fast path */
 -	if (wake_flags & WF_TTWU)
@@ -443,7 +454,7 @@ index 8dff37059f..f0bddcd5e5 100644
  
  	return new_cpu;
  }
-@@ -9906,6 +10005,10 @@ static void wakeup_preempt_fair(struct rq *rq, struct task_struct *p, int wake_f
+@@ -10136,6 +10237,10 @@ static void wakeup_preempt_fair(struct rq *rq, struct task_struct *p, int wake_f
  	struct sched_entity *nse, *se = &donor->se, *pse = &p->se;
  	struct cfs_rq *cfs_rq = &rq->cfs;
  	int cse_is_idle, pse_is_idle;
@@ -454,7 +465,7 @@ index 8dff37059f..f0bddcd5e5 100644
  
  	/*
  	 * XXX Getting preempted by higher class, try and find idle CPU?
-@@ -9914,6 +10017,10 @@ static void wakeup_preempt_fair(struct rq *rq, struct task_struct *p, int wake_f
+@@ -10144,6 +10249,10 @@ static void wakeup_preempt_fair(struct rq *rq, struct task_struct *p, int wake_f
  	    donor->sched_class != &fair_sched_class)
  		return;
  
@@ -466,7 +477,7 @@ index 8dff37059f..f0bddcd5e5 100644
  		return;
  
 diff --git a/kernel/sched/idle.c b/kernel/sched/idle.c
-index eb73b65ce6..1d37215060 100644
+index 717d566b08..3a4c823bdd 100644
 --- a/kernel/sched/idle.c
 +++ b/kernel/sched/idle.c
 @@ -305,6 +305,11 @@ static void do_idle(void)
@@ -3059,10 +3070,10 @@ index 0000000000..14953d4dc0
 +	poc_sync_resolve(p, ran);
 +}
 diff --git a/kernel/sched/sched.h b/kernel/sched/sched.h
-index e656c7059b..3a64b164a2 100644
+index 804c703176..f94af488a4 100644
 --- a/kernel/sched/sched.h
 +++ b/kernel/sched/sched.h
-@@ -1201,6 +1201,11 @@ struct rq {
+@@ -1228,6 +1228,11 @@ struct rq {
  	call_single_data_t	nohz_csd;
  #endif /* CONFIG_NO_HZ_COMMON */
  
@@ -3074,7 +3085,7 @@ index e656c7059b..3a64b164a2 100644
  #ifdef CONFIG_UCLAMP_TASK
  	/* Utilization clamp values based on CPU's RUNNABLE tasks */
  	struct uclamp_rq	uclamp[UCLAMP_CNT] ____cacheline_aligned;
-@@ -2409,6 +2414,8 @@ static inline struct task_group *task_group(struct task_struct *p)
+@@ -2473,6 +2478,8 @@ static inline struct task_group *task_group(struct task_struct *p)
  
  #endif /* !CONFIG_CGROUP_SCHED */
  
@@ -3084,10 +3095,10 @@ index e656c7059b..3a64b164a2 100644
  {
  	set_task_rq(p, cpu);
 diff --git a/kernel/sched/topology.c b/kernel/sched/topology.c
-index 0248227d98..bef155792a 100644
+index 2e355a658d..c025fdff3e 100644
 --- a/kernel/sched/topology.c
 +++ b/kernel/sched/topology.c
-@@ -3175,6 +3175,9 @@ build_sched_domains(const struct cpumask *cpu_map, struct sched_domain_attr *att
+@@ -3194,6 +3194,9 @@ build_sched_domains(const struct cpumask *cpu_map, struct sched_domain_attr *att
  			 */
  			if (!sd->shared)
  				init_sched_domain_shared(&d, sd, SD_SHARE_LLC);
