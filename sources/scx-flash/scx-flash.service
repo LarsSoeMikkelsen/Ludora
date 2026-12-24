@@ -5,6 +5,8 @@ Documentation=https://github.com/sched-ext/scx/tree/main/scheds/rust/scx_flash
 ConditionPathIsDirectory=/sys/kernel/sched_ext
 # Meant for the Fedora (EAC) kernel; kernel-ludora keeps BORE
 ConditionKernelVersion=!*ludora*
+# A container shares the host's kernel and may not change its scheduler
+ConditionVirtualization=!container
 StartLimitIntervalSec=30
 StartLimitBurst=2
 

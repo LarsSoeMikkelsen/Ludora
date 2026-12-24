@@ -3,7 +3,7 @@
 
 Name:           scx-flash
 Version:        1.1.5
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        sched_ext scheduler scx_flash, run with -m all
 # scx itself; vendored crates carry their own licenses (see vendor/)
 License:        GPL-2.0-only
@@ -36,7 +36,8 @@ replaces the kernel's fair scheduler for normal tasks while it runs. This
 package ships only scx_flash and scx-flash.service, which runs it with
 "-m all" (all CPUs in the primary scheduling domain), only on non-Ludora
 kernels (the Fedora kernel used for EAC games). The service is enabled
-by default; on Ludora kernels its condition makes it a no-op.
+by default; on Ludora kernels and inside containers its conditions make it
+a no-op.
 
 %prep
 echo "%{scx_sha256}  %{SOURCE0}" | sha256sum -c -
@@ -69,6 +70,11 @@ install -Dm644 %{SOURCE3} -t %{buildroot}%{_presetdir}
 %{_presetdir}/90-scx-flash.preset
 
 %changelog
+* Thu Dec 24 2026 Lars Soe Mikkelsen <larssoemikkelsen@gmail.com> - 1.1.5-2
+- scx-flash.service: skip containers (ConditionVirtualization=!container);
+  a container shares the host kernel and may not change its scheduler, the
+  unit failed with "Permission denied" at every start
+
 * Mon Dec 07 2026 Lars Soe Mikkelsen <larssoemikkelsen@gmail.com> - 1.1.5-1
 - Initial package: scx_flash only, with a service for "-m all" on
   non-Ludora kernels, enabled by default
